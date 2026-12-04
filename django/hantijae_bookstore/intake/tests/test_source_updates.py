@@ -116,7 +116,7 @@ class SourceUpdatesTest(TestCase):
         self.assertEqual(pending.status, PendingPatch.PROPOSED)
 
     def test_matching_title_and_single_isbn_accepts_source_replacement(self):
-        self.draft.book.isbn = '979-11-92455-97-6'
+        self.draft.book.isbn = '979-11-92455-97-6 (03330)'
         self.draft.book.save()
         path = self.document()
         document = docx.Document(path)

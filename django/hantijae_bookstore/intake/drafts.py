@@ -13,8 +13,8 @@ from books.models import Author, Book, BookAuthor, BookSeries, Category, Series
 from intake.images import to_jpeg
 from intake.extract import is_verbatim
 from intake.llm import complete_json
-from intake.mapping import (MAX_PRICE, ROLE_TO_TYPE, TYPE_TO_ROLE, aladin_search_url, book_label, check_book,
-                            find_isbn_duplicate, format_isbn, match_name, normalize_extraction, normalize_size,
+from intake.mapping import (MAX_PRICE, ROLE_TO_TYPE, TYPE_TO_ROLE, aladin_search_url, bibliography, book_label, check_book,
+                            find_isbn_duplicate, match_name, normalize_extraction, normalize_size,
                             parse_date, to_int, warning)
 from intake.models import BookDraft, DraftRevision, PendingPatch
 from intake.prompts import PATCH_SYSTEM, build_patch_user
@@ -143,10 +143,11 @@ def _set_field(book, field, value):
             raise PatchError(f"판형 '{value}'을(를) 이해하지 못했어요 (예: 130*200)")
         book.size = v
     elif field == 'isbn':
-        v = format_isbn(value)
-        if not v:
+        v, addon, notes = bibliography(value)
+        if not v or notes:
             raise PatchError(f"ISBN '{value}'이(가) 올바르지 않아요")
-        book.isbn, book.aladin_url = v, aladin_search_url(v)
+        book.isbn = f'{v} ({addon})' if addon else v
+        book.aladin_url = aladin_search_url(v)
     elif field == 'published_date':
         v = parse_date(value)
         if not v:
@@ -251,10 +252,10 @@ def validate_change(book, field, value):
     elif field == 'size' and not normalize_size(value):
         raise PatchError('판형을 이해하지 못했어요 (예: 130*200)')
     elif field == 'isbn':
-        isbn = format_isbn(value)
-        if not isbn:
+        isbn, _, notes = bibliography(value)
+        if not isbn or notes:
             raise PatchError('ISBN이 올바르지 않아요')
-        if Book.objects.filter(isbn=isbn).exclude(pk=book.pk).exists():
+        if find_isbn_duplicate(isbn, exclude_pk=book.pk):
             raise PatchError('같은 ISBN의 책이 이미 있어요')
     elif field == 'published_date' and not parse_date(value):
         raise PatchError('발행일을 이해하지 못했어요')

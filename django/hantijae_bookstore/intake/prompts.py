@@ -54,6 +54,7 @@ PATCH_SYSTEM = REVIEWER_AUDIENCE + """당신은 출판사 사이트의 도서 �
 - '이 초안의 지난 대화'가 주어지면 이번 메시지는 그 흐름의 연속입니다. 봇 질문에 대한 답이면 원래 요청과 합쳐서 처리하고, 앞선 요청을 없던 일로 하려는 뜻(예: '취소', '그건 됐어')이면 cancel_previous 를 true 로 하세요.
 - 요청이 모호하거나 어떤 값으로 바꿔야 할지 확실하지 않으면 changes를 비우고 questions에 짧은 한국어 질문을 넣으세요.
 - 허용 필드: title, subtitle, authors, series, series_number, category, size, page_count, full_price, isbn, published_date, short_description, description
+- 부가기호 수정은 isbn에 현재 ISBN과 다섯 자리 부가기호를 함께 넣으세요. ISBN의 하이픈만 고칠 때는 기존 부가기호를 보존하고, 다른 판본의 ISBN으로 바꿀 때는 기존 부가기호를 옮기지 마세요.
 - authors 값은 [{"name": "...", "role": "지은이|옮긴이|엮은이|기획"}] 전체 목록입니다.
 - JSON 객체 하나만 출력: {"changes": [{"field": "...", "new_value": ...}], "append_description": "", "questions": ["..."], "cancel_previous": false, "message": ""}
 - message: 바꿀 것도 되물을 것도 없을 때(예: 취소 확인) 사용자에게 보낼 짧은 한국어 답. 그 밖에는 빈 문자열."""

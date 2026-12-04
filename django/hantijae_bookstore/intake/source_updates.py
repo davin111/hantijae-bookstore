@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from intake import drafts
 from intake.extract import EXTRACTORS, ExtractError, extract_text
+from intake.mapping import isbn_digits
 from intake.prompts import build_patch_user
 
 MAX_SOURCE_CHARS = 45000
@@ -22,7 +23,7 @@ def _title_key(value):
 
 
 def _matches_book(text, book):
-    isbn = re.sub(r'\D', '', book.isbn or '')
+    isbn = isbn_digits(book.isbn)
     found = {re.sub(r'\D', '', x) for x in re.findall(r'97[89](?:[ -]?\d){10}', text)}
     # 관련 도서에 대상 ISBN이 등장해도 이 책의 자료라는 뜻은 아니다.
     # 복수 ISBN이나 저장된 ISBN과의 충돌은 제목이 같아도 자동 교체하지 않는다.

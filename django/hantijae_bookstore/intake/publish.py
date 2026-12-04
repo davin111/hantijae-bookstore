@@ -1,7 +1,7 @@
 from django.db import transaction
 
 from intake.drafts import invalidate_book_caches, lock_current
-from intake.mapping import check_book
+from intake.mapping import bibliography, check_book, source_isbn_addon
 from intake.models import BookDraft
 
 
@@ -23,8 +23,11 @@ def publish(draft_id, base_version):
         blocking = [w for w in warnings if w['blocking']]
         if blocking:
             raise PublishBlocked(blocking)
+        isbn, addon, notes = bibliography(draft.book.isbn, source_isbn_addon(draft))
+        if isbn and addon and not notes:
+            draft.book.isbn = f'{isbn} ({addon})'
         draft.book.is_published = True
-        draft.book.save(update_fields=['is_published', 'updated_at'])
+        draft.book.save(update_fields=['is_published', 'isbn', 'updated_at'])
         draft.state = BookDraft.PUBLISHED
         draft.warnings = warnings
         draft.version += 1

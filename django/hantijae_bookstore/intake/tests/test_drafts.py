@@ -55,6 +55,7 @@ class DraftsTest(TestCase):
         draft = drafts.create_draft(self.source, self.result())
         book = draft.book
         self.assertFalse(book.is_published)
+        self.assertEqual(book.isbn, '979-11-92455-87-7 (03300)')
         self.assertEqual((book.full_price, book.size, book.category.name), (22000, '130*200', '에세이'))
         self.assertEqual([ba.author.name for ba in book.authors.all()], ['박한희'])
         self.assertEqual(book.series.get().series.name, '단행본')
@@ -80,6 +81,16 @@ class DraftsTest(TestCase):
             {'field': 'title', 'new_value': '무지개를 변호하다'},
             {'field': 'subtitle', 'new_value': '트랜스젠더 변호사 박한희의 삶과 싸움'}], 'questions': []}))
         self.assertEqual([c['field'] for c in patch.changes], ['subtitle'])
+
+    def test_addon_edit_keeps_base_for_store_search_and_can_be_reverted(self):
+        draft = drafts.create_draft(self.source, self.result())
+        patch = drafts.propose_patch(draft, '부가기호 변경', '검수자A', FakeLLM({'changes': [
+            {'field': 'isbn', 'new_value': '979-11-92455-87-7 (04300)'}]}))
+        draft, revision = drafts.apply_patch(patch.id, '검수자A')
+        self.assertEqual(draft.book.isbn, '979-11-92455-87-7 (04300)')
+        self.assertTrue(draft.book.aladin_url.endswith('9791192455877'))
+        draft, _ = drafts.revert_revision(revision.id, '검수자A')
+        self.assertEqual(draft.book.isbn, '979-11-92455-87-7 (03300)')
 
     def test_stale_patch_is_rejected(self):
         draft = drafts.create_draft(self.source, self.result())

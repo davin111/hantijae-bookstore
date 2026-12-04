@@ -43,6 +43,33 @@ def isbn13_valid(digits) -> bool:
     return (10 - total % 10) % 10 == int(digits[12])
 
 
+def bibliography(isbn, addon=''):
+    """빈 칸을 채우기 전 형식을 검사한다. 임의 절단·앞자리 0 추측은 하지 않는다."""
+    raw, supplied = str(isbn or '').strip(), str(addon or '').strip()
+    match = re.fullmatch(r'(97[89](?:-?[0-9]){10})(?:\s+(?:([0-9]{5})|\(([0-9]{5})\)))?', raw)
+    valid = match and isbn13_valid(match[1].replace('-', ''))
+    isbn_value, embedded = (match[1], match[2] or match[3] or '') if valid else ('', '')
+    notes = ['ISBN 형식을 확인해 주세요'] if raw and not valid else []
+    addon_value = supplied or embedded
+    if supplied and (not re.fullmatch(r'[0-9]{5}', supplied) or (embedded and embedded != supplied)):
+        addon_value = ''
+        notes.append('부가기호 형식 또는 값이 달라 확인이 필요해요')
+    return isbn_value, addon_value, notes
+
+
+def source_isbn_addon(draft):
+    """원자료와 현재 책의 ISBN이 같을 때만 추출한 부가기호를 사용한다."""
+    current, embedded, _ = bibliography(draft.book.isbn)
+    if embedded:
+        return embedded
+    if 'isbn' in draft.extracted.get('_edited', []):
+        return ''
+    original, addon, _ = bibliography(draft.extracted.get('isbn'), draft.extracted.get('_isbn_addon'))
+    if original and current and isbn_digits(original) == isbn_digits(current):
+        return addon
+    return ''
+
+
 def format_isbn(value) -> Optional[str]:
     """보도자료 표기(979-11-92455-87-7)를 살리고 부가기호는 뗀다."""
     s = str(value or '').strip()
@@ -104,7 +131,8 @@ def normalize_extraction(data, categories, series) -> Normalized:
     for a in data.get('authors') or []:
         if isinstance(a, dict) and (a.get('name') or '').strip():
             authors.append((a['name'].strip(), ROLE_TO_TYPE.get((a.get('role') or '').strip(), BookAuthor.NORMAL)))
-    isbn = format_isbn(data.get('isbn'))
+    base, addon, isbn_notes = bibliography(data.get('isbn'), data.get('isbn_addon'))
+    isbn = f'{base} ({addon})' if base and addon else format_isbn(data.get('isbn'))
     price = to_int(data.get('price'))
     if price is not None and not 0 < price <= MAX_PRICE:
         price = None
@@ -123,7 +151,7 @@ def normalize_extraction(data, categories, series) -> Normalized:
     }
     unresolved = [k for k in REQUIRED
                   if not (authors if k == 'authors' else fields['category_id' if k == 'category' else k])]
-    notes = []
+    notes = [warning('bibliography', note) for note in isbn_notes]
     series_id = match_name(data.get('series'), series) if data.get('series') else None
     if data.get('series') and series_id is None:
         notes.append(warning('series_unknown', f"시리즈 '{data['series']}'를 사이트에서 못 찾아 단행본으로 넣었어요",

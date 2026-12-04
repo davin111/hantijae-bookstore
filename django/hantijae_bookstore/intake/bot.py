@@ -8,12 +8,14 @@ from datetime import datetime, timezone as dt_timezone
 from typing import Protocol
 
 from django.conf import settings
+from django.core.cache import cache
 from django.utils import timezone
 
 from books.preview import preview_url
 from context import record as context_record, stats as context_stats
 from intake import drafts, funding, messages, notices, review, source_updates
 from intake.llm import LLMError
+from intake.mapping import source_isbn_addon
 from intake.models import BookDraft, DraftMessage, FundingCampaign, IntakeSource, PendingPatch, ReviewItem, TelegramChat, WorkerState
 from intake.notion import fill_notion_row
 from intake.publish import PublishBlocked, publish
@@ -44,6 +46,21 @@ CONTEXT_ANNOUNCE = ('이제부터 이 방 대화를 봇이 기록해요. 전화�
 def parse_folder_id(text):
     m = FOLDER_RE.search(text or '')
     return m.group(1) if m else None
+
+
+def _is_front_cover_caption(text, title):
+    # 사진 설명을 끝까지 확인한다. 다른 책이나 입체 표지를 함께 언급한 문장에서
+    # '앞표지'만 찾아 즉시 저장하면 공개된 다른 책까지 잘못 바뀔 수 있다.
+    def compact(value):
+        return re.sub(r'[\s<>〈〉《》『』「」]+', '', unicodedata.normalize('NFC', value))
+
+    caption = compact(text).rstrip('.!。')
+    book_title = compact(title)
+    if book_title and caption.startswith(book_title):
+        caption = caption[len(book_title):].removeprefix('의')
+    return not caption or bool(re.fullmatch(
+        r'(?:(?:새|이책의)?앞표지(?:사진|이미지)?|이사진)'
+        r'(?:입니다|예요|이에요|(?:으)?로(?:바꿔|교체해)(?:줘|주세요))?', caption))
 
 
 def _sent_at(message):
@@ -388,6 +405,16 @@ class Bot:
             except (drafts.PatchError, drafts.StaleError) as e:
                 return self._draft_reply(draft, msg, str(e), patch=target)
         if msg.get('photo') or (msg.get('document') or {}).get('mime_type', '').startswith('image/'):
+            group = msg.get('media_group_id')
+            if group or not _is_front_cover_caption(text, draft.book.title):
+                # 앨범 사진은 한 장씩 별도 업데이트로 들어오고 설명은 한 장에만 붙는다.
+                if group and not cache.add(f'intake-cover-album:{chat_id}:{group}', True, 3600):
+                    return
+                return self.tg.send_message(
+                    chat_id, f'이 카드는 『{draft.book.title}』의 앞표지 사진 한 장을 받을 수 있어요. '
+                             '표지를 바꾸려면 해당 책 카드에 설명 없이 앞표지 한 장만 답장해 주세요. '
+                             '입체 이미지나 카드가 없는 책은 개발자에게 책 제목과 함께 알려 주세요.',
+                    reply_to=msg['message_id'])
             path = self._download(msg, drafts._draft_dir(draft))
             draft = drafts.replace_front_cover(draft.id, path, actor)
             self.refresh_draft_message(draft)
@@ -578,7 +605,7 @@ class Bot:
             return
         try:
             r = fill_notion_row(self.notion, self.config['NOTION_DATA_SOURCE_ID'], draft.book,
-                                draft.extracted.get('_isbn_addon', ''), settings.SITE_URL)
+                                source_isbn_addon(draft), settings.SITE_URL)
         except Exception as e:  # 노션 실패는 공개를 되돌리지 않는다
             return self.notify_admin(f'⚠️ 노션 기입 실패 (초안 #{draft.id}): {e}')
         if r['page_id']:

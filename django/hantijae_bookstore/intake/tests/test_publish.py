@@ -33,6 +33,26 @@ class PublishTest(TestCase):
         self.assertTrue(Book.objects.get(pk=self.book.id).is_published)
         self.assertIsNone(cache.get('book_count'))
 
+    def test_publish_includes_addon_for_matching_source_edition(self):
+        self.book.isbn = '979-11-92455-59-4'
+        self.book.save()
+        self.draft.extracted.update(isbn='9791192455594', _isbn_addon='04300')
+        self.draft.save()
+        with mock.patch('intake.publish.check_book', return_value=[]):
+            publish.publish(self.draft.id, self.draft.version)
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.isbn, '979-11-92455-59-4 (04300)')
+
+    def test_edited_isbn_does_not_inherit_another_editions_addon(self):
+        self.book.isbn = '979-11-92455-59-4'
+        self.book.save()
+        self.draft.extracted.update(isbn='979-11-92455-85-3', _isbn_addon='03830')
+        self.draft.save()
+        with mock.patch('intake.publish.check_book', return_value=[]):
+            publish.publish(self.draft.id, self.draft.version)
+        self.book.refresh_from_db()
+        self.assertEqual(self.book.isbn, '979-11-92455-59-4')
+
     def test_stale_version(self):
         with self.assertRaises(StaleError):
             publish.publish(self.draft.id, self.draft.version + 5)

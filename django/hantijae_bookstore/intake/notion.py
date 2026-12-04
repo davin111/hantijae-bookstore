@@ -1,10 +1,9 @@
 """노션 '전체 도서 데이터베이스'의 빈 칸만 채운다. 값이 있는 칸은 절대 덮어쓰지 않는다."""
-import re
 import time
 
 import requests
 
-from intake.mapping import isbn13_valid, normalize_key
+from intake.mapping import bibliography, normalize_key
 
 NOTION_VERSION = '2026-03-11'
 API = 'https://api.notion.com/v1'
@@ -124,20 +123,6 @@ def _text(v):
     return {'rich_text': [{'type': 'text', 'text': {'content': v}}]}
 
 
-def _bibliography(isbn, addon):
-    """빈 칸을 채우기 전 형식을 검사한다. 임의 절단·앞자리 0 추측은 하지 않는다."""
-    raw, supplied = str(isbn or '').strip(), str(addon or '').strip()
-    match = re.fullmatch(r'(97[89](?:-?[0-9]){10})(?:\s+([0-9]{5}))?', raw)
-    valid = match and isbn13_valid(match[1].replace('-', ''))
-    isbn_value, embedded = (match[1], match[2] or '') if valid else ('', '')
-    notes = ['ISBN 형식을 확인해 주세요'] if raw and not valid else []
-    addon_value = supplied or embedded
-    if supplied and (not re.fullmatch(r'[0-9]{5}', supplied) or (embedded and embedded != supplied)):
-        addon_value = ''
-        notes.append('부가기호 형식 또는 값이 달라 확인이 필요해요')
-    return isbn_value, addon_value, notes
-
-
 def _match_row(rows, book_title, exact_only=False):
     """(행, 'exact'|'prefix') 또는 (None, None). 노션엔 작업 제목(앞부분)만 적힌 행이 많아 유일한 접두 일치도 허용한다."""
     key = normalize_key(book_title)
@@ -162,7 +147,7 @@ def fill_notion_row(client, data_source_id, book, isbn_addon, site_url):
         row, how = _match_row(rows, book.title, exact_only=True)
     if row is None:
         return {'page_id': None, 'filled': [], 'note': f"노션에서 '{book.title}' 행을 하나로 특정하지 못했어요 ({len(rows)}개 후보)"}
-    isbn, addon, notes = _bibliography(book.isbn, isbn_addon)
+    isbn, addon, notes = bibliography(book.isbn, isbn_addon)
     candidates = {
         '발행일': {'date': {'start': book.published_date.isoformat()}} if book.published_date else None,
         'ISBN': _text(isbn) if isbn else None,

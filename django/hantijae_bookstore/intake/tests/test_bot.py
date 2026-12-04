@@ -256,6 +256,36 @@ class BotRealTelegramRulesTest(TestCase):
         self.assertIn('앞표지를 이 사진으로 바꿨어요', self.tg.texts())
         self.assertFalse([t for t in self.tg.texts() if '오류' in t])
 
+    def test_cover_photo_album_does_not_overwrite_front_even_without_a_caption(self):
+        bot = Bot(self.tg, FakeLLM({}), config=CONFIG)
+        bot.notify_draft(self.draft)
+        draft_msg = BookDraft.objects.get().message_id
+        for message_id, caption in ((1381, '앞표지와 입체입니다'), (1382, '')):
+            bot.handle_update(msg(GROUP, reply_to=draft_msg, message_id=message_id, media_group_id='tg1381',
+                                  caption=caption, photo=[{'file_id': 'p1'}]))
+        self.assertFalse(Book.objects.get().cover_image)
+        self.assertEqual(BookDraft.objects.get().version, self.draft.version)
+        self.assertEqual(sum('한 장' in t for t in self.tg.texts()), 1)
+
+    def test_photo_caption_with_different_book_or_cover_kind_preserves_cover(self):
+        bot = Bot(self.tg, FakeLLM({}), config=CONFIG)
+        bot.notify_draft(self.draft)
+        draft_msg = BookDraft.objects.get().message_id
+        for caption in ('이 책은 수정할 내용 없고, <기후정의>의 앞표지와 입체이미지를 교체 부탁해.',
+                        '기후정의 앞표지 바꿔줘', '『표지 없는 책』 입체 표지입니다'):
+            bot.handle_update(msg(GROUP, reply_to=draft_msg, caption=caption, photo=[{'file_id': 'p1'}]))
+            self.assertFalse(Book.objects.get().cover_image, caption)
+            self.assertIn('표지 없는 책', self.tg.texts()[-1])
+        self.assertEqual(BookDraft.objects.get().version, self.draft.version)
+
+    def test_explicit_single_front_cover_reply_still_replaces_cover(self):
+        bot = Bot(self.tg, FakeLLM({}), config=CONFIG)
+        bot.notify_draft(self.draft)
+        draft_msg = BookDraft.objects.get().message_id
+        for caption in ('이 사진으로 바꿔줘.', '『표지 없는 책』 앞표지입니다'):
+            bot.handle_update(msg(GROUP, reply_to=draft_msg, caption=caption, photo=[{'file_id': 'p1'}]))
+            self.assertEqual(self.tg.texts()[-1], '앞표지를 이 사진으로 바꿨어요')
+
     def test_reply_to_patch_proposal_starts_a_new_patch_for_the_same_draft(self):
         reply = {'changes': [{'field': 'subtitle', 'new_value': '새 부제'}], 'questions': []}
         bot = Bot(self.tg, FakeLLM(reply), config=CONFIG)
