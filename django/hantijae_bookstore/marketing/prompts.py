@@ -196,12 +196,13 @@ def build_kit_user(book, authors_line, today, blog_exists, hooks=()):
     return '\n'.join(lines)
 
 
-def build_briefing_user(candidates, today, context=(), midweek=False):
+def build_briefing_user(candidates, today, context=(), midweek=False, short_excerpts=False):
     ask = ('날짜가 가까운 계기·기념일이라 주중에 따로 알립니다. 후보를 모두 쓰세요(같은 책은 하나만).' if midweek
            else '이번 주 제안을 골라 주세요.')
+    rows = [c.as_prompt(900) if short_excerpts else c.as_prompt() for c in candidates]
     lines = [
         f'오늘은 {today.isoformat()}({"월화수목금토일"[today.weekday()]}요일)입니다. {ask}',
-        '<후보>', json.dumps([c.as_prompt() for c in candidates], ensure_ascii=False, indent=1), '</후보>',
+        '<후보>', json.dumps(rows, ensure_ascii=False, indent=1), '</후보>',
     ]
     if context:
         lines += ['<참고: 운영진 개인 SNS 소식·지난주 공식 채널 현황(후보 아님)>', *context, '</참고>']

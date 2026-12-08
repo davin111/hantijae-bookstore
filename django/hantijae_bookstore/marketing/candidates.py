@@ -59,11 +59,11 @@ class Candidate:
     more_signals: List[Signal] = field(default_factory=list, repr=False)  # 한 후보가 여러 신호를 묶을 때 나머지
     link: str = ''  # 운영진이 브리핑에서 바로 열어 볼 주소. LLM에는 보내지 않는다(글에 주소가 들어가지 않게)
 
-    def as_prompt(self):
+    def as_prompt(self, excerpt_chars=3000):
         return {'id': self.id, 'kind': KIND_LABEL[self.kind], 'memorial': self.memorial,
                 'books': [f'『{b.title}』 {b.subtitle}'.strip() for b in self.books],
                 'book_content': [{'title': b.title, 'description': re.sub(
-                    r'https?://\S+', '', unescape(strip_tags(b.description or b.short_description or '')))[:3000]}
+                    r'https?://\S+', '', unescape(strip_tags(b.description or b.short_description or '')))[:excerpt_chars]}
                     for b in self.books],
                 'summary': self.summary, 'facts': self.facts}
 

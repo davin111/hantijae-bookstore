@@ -7,7 +7,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from intake.llm import complete_json
+from intake.llm import JSON_REMINDER, complete_json
+from intake.messages import tg_len
 from marketing import ads, bnk_sales, candidates, channels, gnews, meta, search
 from marketing.models import Briefing, Draft, Proposal, SalesSnapshot, Signal
 from marketing.prompts import BRIEFING_SYSTEM, build_briefing_user
@@ -34,12 +35,34 @@ def _without_sales_sentences(text):
     return ' '.join(x for x in _SENTENCE_END.split(text) if x and not any(w in x for w in SALES_WORDS))
 
 
+def _fit_briefing_input(cands, today, context, midweek):
+    # /complete는 UTF-16 50,000단위까지 받는다. JSON 재요청 때 붙이는 문장도 포함한다.
+    limit = 50000 - tg_len(JSON_REMINDER)
+    for short in (False, True):
+        user = build_briefing_user(cands, today, context, midweek, short_excerpts=short)
+        if tg_len(user) <= limit:
+            return cands, user, []
+
+    # 참고를 빼도 근거가 큰 경우, 우선순위대로 온전한 후보만 싣는다.
+    kept, dropped = [], []
+    user = ''
+    for cand in cands:
+        candidate_input = build_briefing_user(kept + [cand], today, (), midweek, short_excerpts=True)
+        if tg_len(candidate_input) <= limit:
+            kept.append(cand)
+            user = candidate_input
+        else:
+            dropped.append(f'{cand.id}: 브리핑 입력 한도 초과')
+    return kept, user, dropped
+
+
 def compose(llm, cands, today, context=(), midweek=False):
+    cands, user, dropped = _fit_briefing_input(cands, today, context, midweek)
     if not cands:
-        return [], []
+        return [], dropped
     by_id = {c.id: c for c in cands}
-    result = complete_json(llm, BRIEFING_SYSTEM, build_briefing_user(cands, today, context, midweek=midweek))
-    items, dropped, used_books = [], [], set()
+    result = complete_json(llm, BRIEFING_SYSTEM, user)
+    items, used_books = [], set()
     for raw in result.get('items') or []:
         if not isinstance(raw, dict):
             continue

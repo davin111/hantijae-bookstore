@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timedelta
 
 from django.test import TestCase
@@ -7,6 +8,8 @@ from marketing.candidates import Candidate
 from marketing.models import Briefing, Draft, Proposal, SalesSnapshot, Signal
 from marketing.prompts import BRIEFING_SYSTEM
 from intake.models import WorkerState
+from intake.llm import JSON_REMINDER
+from intake.messages import tg_len
 from marketing.tests.fakes import FakeLLM, make_ad, make_book, make_sale
 from marketing.timeutil import KST
 from web.models import Notice, StoreClick
@@ -37,6 +40,29 @@ class ComposeTest(TestCase):
         items, dropped = compose(llm, self.cands, TODAY)
         self.assertEqual([i[0].id for i in items], ['hook:1', 'fund:2'])
         self.assertEqual(dropped, [])
+
+    def test_large_week_keeps_all_candidates_with_book_excerpts_and_room_for_retry(self):
+        self.a.description = '🌾' * 3000
+        candidates = [Candidate(f'news:{i}', 'news', [self.a], '저자 소식', {'source': '기사'}, 2)
+                      for i in range(20)]
+        llm = FakeLLM({})
+        _, dropped = compose(llm, candidates, TODAY, context=['운영진 소식'])
+        user = llm.calls[0][1]
+        rows = json.loads(user.split('<후보>\n')[1].split('\n</후보>')[0])
+        self.assertLessEqual(tg_len(user + JSON_REMINDER), 50000)
+        self.assertEqual([r['id'] for r in rows], [c.id for c in candidates])
+        self.assertTrue(all(r['book_content'][0]['description'] and r['facts'] == {'source': '기사'} for r in rows))
+        self.assertIn('운영진 소식', user)
+        self.assertEqual(dropped, [])
+
+    def test_oversized_candidate_cannot_be_selected_by_guessed_id(self):
+        self.cands[0].facts['자료'] = '가' * 50000
+        llm = FakeLLM({'items': [item('hook:1'), item('fund:2')]})
+        items, dropped = compose(llm, self.cands, TODAY, context=['참고' * 25000])
+        self.assertLessEqual(tg_len(llm.calls[0][1] + JSON_REMINDER), 50000)
+        self.assertNotIn('"hook:1"', llm.calls[0][1])
+        self.assertEqual([row[0].id for row in items], ['fund:2'])
+        self.assertTrue(any('hook:1' in why for why in dropped))
 
     def test_compose_drops_unknown_id_and_invented_numbers(self):
         llm = FakeLLM({'items': [item('hook:99'), item('fund:2', body='벌써 500권이 모였어요')]})
