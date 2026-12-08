@@ -63,6 +63,7 @@ class ListingTest(TestCase):
         self.assertIn('<h1 class="page-title serif">한티재 팸플릿</h1>', body)
         self.assertIn('<title>한티재 팸플릿 — 도서출판 한티재</title>', body)
         self.assertIn('>팸플릿</a>', body)   # 메뉴는 짧은 이름
+        self.assertIn('class="book-grid pamphlet-grid"', body)
         self.assertIn(f'<a href="/book={pamphlets[1].id}">', body)
         self.assertEqual(re.findall(r'<p class="card-no">(\d+)</p>', body), ['028', '027'])
 
@@ -80,6 +81,7 @@ class ListingTest(TestCase):
         self.assertNotIn('비공개 초안', body)
         self.assertIn('<h1 class="page-title serif">전체 보기</h1>', body)
         self.assertIn('34권 · 최신순', body)
+        self.assertNotIn('pamphlet-grid', body)
         self.assertIn('<a href="/books" aria-current="page">전체 보기</a>', body)
         self.assertIn('href="/books?page=2"', body)
         self.assertIn('<link rel="canonical" href="https://hantijae-bookstore.com/books">', body)

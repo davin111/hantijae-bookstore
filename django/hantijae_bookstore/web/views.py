@@ -73,6 +73,7 @@ def render_listing(request, page, *, heading, count, base_path, description, nav
                      image=presenters.cover_3d_url(books[0]) if books else None)
     return render_page(request, 'web/listing.html', {
         'heading': heading, 'count': count, 'page': page, 'books': books, 'base_path': base_path,
+        'pamphlet_listing': series is not None and series.name == '팸플릿',
     }, meta=meta, nav_active=nav_active, nav_series=nav_series)
 
 

@@ -1,1 +1,1 @@
-<ul class="book-grid">{% for book in books %}{% include 'web/_book_card.html' %}{% endfor %}</ul>
+<ul class="book-grid{% if pamphlet_listing %} pamphlet-grid{% endif %}">{% for book in books %}{% include 'web/_book_card.html' %}{% endfor %}</ul>

@@ -74,6 +74,19 @@ class ReviewApplyTest(TestCase):
     def fresh(self):
         return Book.objects.get(pk=self.book.id)
 
+    def test_site_isbn_correction_preserves_notion_and_can_be_undone(self):
+        old, new = '978-89-97090-91-4 (04080)', '978-89-97090-91-4 (04300)'
+        self.book.isbn = old
+        self.book.save(update_fields=['isbn'])
+        spec = item_spec(book_id=self.book.id, options=[{'label': '04300', 'set': {'책창고 ISBN': new}}])
+        item = review.create_item('isbn', 1, spec, self.notion)
+        _, changed = review.choose(item.id, 0, '검수자', self.notion)
+        self.assertEqual(changed, [('사이트', '책창고 ISBN', old, new)])
+        self.assertEqual(self.fresh().isbn, new)
+        review.undo(item.id, '검수자', self.notion)
+        self.assertEqual(self.fresh().isbn, old)
+        self.assertEqual(self.notion.updates, [])
+
     def test_create_item_snapshots_current_values(self):
         self.assertEqual(self.item.before, {'쪽수': {'notion': 320, 'site': 368}})
         self.assertEqual(self.item.status, ReviewItem.PENDING)

@@ -20,6 +20,7 @@ FIELDS = {
     '판형': ('size', 'select'),
     '부제': ('subtitle', 'rich_text'),
     'ISBN': (None, 'rich_text'),
+    '책창고 ISBN': ('isbn', None),
     '판매 상태': ('visible', None),   # False = 절판(책 페이지가 서점 버튼 대신 '절판된 책입니다')
 }
 NOTION, SITE = '노션', '사이트'
